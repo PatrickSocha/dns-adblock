@@ -7,7 +7,7 @@ Life's too short to be setting up PiHole and maintaining it. You can start using
 DumbDNS currently comes with the following features:
 
 - Ad blocking
-- Cached lookups (5 min TTL)
+- Cached lookups, honouring the real TTL from the upstream DNS response (5 min fallback)
 - Block list refreshing (every 2 hours)
 - Wildcard block list entries (`*.example.com`)
 - White list (bypass any blocked domain)
@@ -21,6 +21,13 @@ DumbDNS currently comes with the following features:
   - CNAME
   - NS
   - MX (priority set to 10)
+  - TXT
+  - SOA
+  - PTR
+  - SRV
+  - KX
+  - SVCB
+  - HTTPS
 - Limited testing, with aim to add a lot more.
 
 ### Use cases
@@ -99,7 +106,7 @@ You should save this as `dumbdns.json` in the same folder as the executable bina
 
 ### Admin page
 
-Set `adminAddr` to serve a basic admin page showing domains blocked in the last hour and the most blocked domains over 30 days. Each recently blocked domain has a whitelist button, which takes effect immediately and is saved to the config file's `whitelist`.
+Set `adminAddr` to serve a basic admin page showing domains blocked in the last hour and the most blocked domains over 30 days. Each recently blocked domain has a whitelist button, which takes effect immediately and is saved to the config file's `whitelist`. Blocked responses are also served with a DNS TTL of 0, so clients stop using the blocked answer as soon as you whitelist.
 
 Bind it to a local or VPN address, e.g. your WireGuard server IP, so it isn't reachable from the internet. Requests from non-private IPs are rejected regardless. Leave `adminAddr` out to disable it.
 
