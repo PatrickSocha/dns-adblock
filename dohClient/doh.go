@@ -19,21 +19,23 @@ func Start(provider ...int) *DohClient {
 	}
 }
 
-// QueryAuthority makes DNS over HTTPS request
-func (d *DohClient) QueryAuthority(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, error) {
+// QueryAuthority makes DNS over HTTPS request. It returns the answers
+// plus the minimum TTL across them, in seconds.
+func (d *DohClient) QueryAuthority(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, int, error) {
 	dohResp, err := d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
 	if err != nil {
 		// retry failed lookup
 		dohResp, err = d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
 		if err != nil {
-			return []string{}, err
+			return []string{}, 0, err
 		}
 	}
 	if dohResp == nil {
-		return []string{}, nil
+		return []string{}, 0, nil
 	}
 
 	queryResp := []string{}
+	minTTL := -1
 	for _, answer := range dohResp.Answer {
 		// DNS provider can sometimes return multiple types, only return the one we want
 		// e.g: ipv6.googlg.com returns type 5 (CNAME) and 28 (AAAA) which would break AAAA response
@@ -46,8 +48,14 @@ func (d *DohClient) QueryAuthority(ctx context.Context, address string, question
 			continue
 		}
 
+		if answer.TTL < minTTL || minTTL == -1 {
+			minTTL = int(answer.TTL)
+		}
 		queryResp = append(queryResp, answer.Data)
 	}
 
-	return queryResp, nil
+	if len(queryResp) == 0 || minTTL == -1 {
+		return queryResp, 0, nil
+	}
+	return queryResp, minTTL, nil
 }

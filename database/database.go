@@ -155,7 +155,9 @@ func hasQueryType(r *models.Record, queryType dns.Type) bool {
 	}
 }
 
-func (db *Database) AddRecord(now time.Time, address string, queryType dns.Type, recordValue []string) (*models.Record, error) {
+// AddRecord stores the answers for the address. ttlSeconds is the DNS TTL
+// from the upstream response; 0 falls back to db.TTL.
+func (db *Database) AddRecord(now time.Time, address string, queryType dns.Type, recordValue []string, ttlSeconds int) (*models.Record, error) {
 	db.dbMux.RLock()
 	defer db.dbMux.RUnlock()
 	record, ok := db.database[address]
@@ -198,10 +200,20 @@ func (db *Database) AddRecord(now time.Time, address string, queryType dns.Type,
 	}
 
 	if record.ExpiresAt.IsZero() {
-		record.ExpiresAt = now.Add(db.TTL)
+		ttl := db.TTL
+		if ttlSeconds > 0 {
+			ttl = time.Duration(ttlSeconds) * time.Second
+		}
+		record.ExpiresAt = now.Add(ttl)
 	}
 
 	db.database[address] = record
 
 	return record, nil
+}
+
+// IsBlocked reports whether the address is on the block list and not
+// whitelisted. It is safe to call concurrently.
+func (db *Database) IsBlocked(address string) bool {
+	return db.isBlocked(address)
 }

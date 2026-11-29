@@ -144,7 +144,7 @@ func Test_addRecord(t *testing.T) {
 				blockMux:          &sync.RWMutex{},
 				blockListDatabase: tt.setup.blockListDatabase,
 			}
-			actual, err := db.AddRecord(now, tt.input.address, tt.input.queryType, tt.input.recordValue)
+			actual, err := db.AddRecord(now, tt.input.address, tt.input.queryType, tt.input.recordValue, 0)
 			if tt.expectedErr {
 				assert.Error(t, err)
 				return

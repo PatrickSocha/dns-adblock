@@ -77,6 +77,14 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			continue
 		}
 
+		// Blocked answers get TTL 0 so clients don't cache the
+		// placeholder IPs after the domain is whitelisted.
+		blocked := d.db.IsBlocked(strings.TrimSuffix(q.Name, "."))
+		ttl := uint32(3600)
+		if blocked {
+			ttl = 0
+		}
+
 		records, err := d.getRecords(ctx, q.Name, queryType)
 		if err != nil {
 			log.Printf("error fetching records for %s: %v", q.Name, err)
@@ -87,7 +95,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 		switch q.Qtype {
 		case dns.TypeA:
 			for _, v := range records.A {
-				rr, err := dns.NewRR(fmt.Sprintf("%s A %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN A %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating A record: %v", err)
 					continue
@@ -96,7 +104,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeAAAA:
 			for _, v := range records.AAAA {
-				rr, err := dns.NewRR(fmt.Sprintf("%s AAAA %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN AAAA %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating AAAA record: %v", err)
 					continue
@@ -105,7 +113,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeMX:
 			for _, v := range records.MX {
-				rr, err := dns.NewRR(fmt.Sprintf("%s MX %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN MX %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating MX record: %v", err)
 					continue
@@ -116,7 +124,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			if records.CNAME == "" {
 				continue
 			}
-			rr, err := dns.NewRR(fmt.Sprintf("%s IN CNAME %s", q.Name, records.CNAME))
+			rr, err := dns.NewRR(fmt.Sprintf("%s %d IN CNAME %s", q.Name, ttl, records.CNAME))
 			if err != nil {
 				log.Printf("error generating CNAME record: %v", err)
 				continue
@@ -124,7 +132,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			m.Answer = append(m.Answer, rr)
 		case dns.TypeNS:
 			for _, v := range records.NS {
-				rr, err := dns.NewRR(fmt.Sprintf("%s NS %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN NS %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating NS record: %v", err)
 					continue
@@ -133,7 +141,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeTXT:
 			for _, v := range records.TXT {
-				rr, err := dns.NewRR(fmt.Sprintf("%s TXT %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN TXT %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating TXT record: %v", err)
 					continue
@@ -144,7 +152,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			if records.SOA == "" {
 				continue
 			}
-			rr, err := dns.NewRR(fmt.Sprintf("%s SOA %s", q.Name, records.SOA))
+			rr, err := dns.NewRR(fmt.Sprintf("%s %d IN SOA %s", q.Name, ttl, records.SOA))
 			if err != nil {
 				log.Printf("error generating SOA record: %v", err)
 				continue
@@ -152,7 +160,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			m.Answer = append(m.Answer, rr)
 		case dns.TypePTR:
 			for _, v := range records.PTR {
-				rr, err := dns.NewRR(fmt.Sprintf("%s PTR %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN PTR %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating PTR record: %v", err)
 					continue
@@ -161,7 +169,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeSRV:
 			for _, v := range records.SRV {
-				rr, err := dns.NewRR(fmt.Sprintf("%s SRV %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN SRV %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating SRV record for %s with data %q: %v", q.Name, v, err)
 					continue
@@ -170,7 +178,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeKX:
 			for _, v := range records.KX {
-				rr, err := dns.NewRR(fmt.Sprintf("%s KX %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN KX %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating KX record: %v", err)
 					continue
@@ -179,7 +187,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeSVCB:
 			for _, v := range records.SVCB {
-				rr, err := dns.NewRR(fmt.Sprintf("%s SVCB %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN SVCB %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating SVCB record: %v", err)
 					continue
@@ -188,7 +196,7 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			}
 		case dns.TypeHTTPS:
 			for _, v := range records.HTTPS {
-				rr, err := dns.NewRR(fmt.Sprintf("%s HTTPS %s", q.Name, v))
+				rr, err := dns.NewRR(fmt.Sprintf("%s %d IN HTTPS %s", q.Name, ttl, v))
 				if err != nil {
 					log.Printf("error generating HTTPS record: %v", err)
 					continue
@@ -205,7 +213,7 @@ func (d *DnsServer) getRecords(ctx context.Context, address string, queryType do
 
 	record, err := d.db.GetRecord(address, queryType)
 	if errors.Is(err, database.ErrNotFound) {
-		resp, queryErr := d.dohClient.QueryAuthority(ctx, address, queryType)
+		resp, respTTL, queryErr := d.dohClient.QueryAuthority(ctx, address, queryType)
 		// If query fails, return error without caching
 		if queryErr != nil {
 			return record, fmt.Errorf("error querying authority: %w", queryErr)
@@ -214,7 +222,7 @@ func (d *DnsServer) getRecords(ctx context.Context, address string, queryType do
 		// Even if resp is empty, this is a valid DNS response (NOERROR with no answers)
 		// Cache it so we don't repeatedly query for the same missing record
 		now := time.Now().UTC()
-		record, addErr := d.db.AddRecord(now, address, queryType, resp)
+		record, addErr := d.db.AddRecord(now, address, queryType, resp, respTTL)
 		if addErr != nil {
 			return record, fmt.Errorf("error adding record: %w", addErr)
 		}
