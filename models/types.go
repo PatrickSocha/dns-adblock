@@ -60,16 +60,31 @@ func QueryToDoHType(t uint16) (dohDns.Type, error) {
 type Record struct {
 	ExpiresAt time.Time
 
-	A      []string
-	AAAA   []string
-	NS     []string
-	MX     []string
-	SRV    []string
-	TXT    []string
-	CNAME  string
-	SOA    string
-	PTR    []string
-	KX     []string
-	SVCB   []string
-	HTTPS  []string
+	// TypeExpiry holds the per-type absolute expiry derived from the
+	// upstream DNS TTL for each record type stored in this record.
+	TypeExpiry map[dohDns.Type]time.Time
+
+	A     []string
+	AAAA  []string
+	NS    []string
+	MX    []string
+	SRV   []string
+	TXT   []string
+	CNAME string
+	SOA   string
+	PTR   []string
+	KX    []string
+	SVCB  []string
+	HTTPS []string
+}
+
+// TTLFor returns the remaining TTL in seconds for the given record type,
+// based on the TTL received from the upstream DNS response. Returns 0 if
+// unknown or already expired.
+func (r *Record) TTLFor(queryType dohDns.Type, now time.Time) uint32 {
+	expiry, ok := r.TypeExpiry[queryType]
+	if !ok || !now.Before(expiry) {
+		return 0
+	}
+	return uint32(expiry.Sub(now).Seconds())
 }

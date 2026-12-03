@@ -158,12 +158,15 @@ func hasQueryType(r *models.Record, queryType dns.Type) bool {
 // AddRecord stores the answers for the address. ttlSeconds is the DNS TTL
 // from the upstream response; 0 falls back to db.TTL.
 func (db *Database) AddRecord(now time.Time, address string, queryType dns.Type, recordValue []string, ttlSeconds int) (*models.Record, error) {
-	db.dbMux.RLock()
-	defer db.dbMux.RUnlock()
+	db.dbMux.Lock()
+	defer db.dbMux.Unlock()
 	record, ok := db.database[address]
 	if !ok {
 		// We create a new record to be populated
-		record = &models.Record{}
+		record = &models.Record{TypeExpiry: map[dns.Type]time.Time{}}
+	}
+	if record.TypeExpiry == nil {
+		record.TypeExpiry = map[dns.Type]time.Time{}
 	}
 
 	switch queryType {
@@ -199,12 +202,18 @@ func (db *Database) AddRecord(now time.Time, address string, queryType dns.Type,
 		return nil, errors.New("could not update value for query type")
 	}
 
-	if record.ExpiresAt.IsZero() {
-		ttl := db.TTL
-		if ttlSeconds > 0 {
-			ttl = time.Duration(ttlSeconds) * time.Second
-		}
-		record.ExpiresAt = now.Add(ttl)
+	ttl := db.TTL
+	if ttlSeconds > 0 {
+		ttl = time.Duration(ttlSeconds) * time.Second
+	}
+	// Per-type expiry from the upstream DNS TTL, used to serve the
+	// remaining TTL back to clients.
+	typeExpiry := now.Add(ttl)
+	record.TypeExpiry[queryType] = typeExpiry
+
+	// Keep the whole record until every cached type has expired.
+	if record.ExpiresAt.Before(typeExpiry) {
+		record.ExpiresAt = typeExpiry
 	}
 
 	db.database[address] = record

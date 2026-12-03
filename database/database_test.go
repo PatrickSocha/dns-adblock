@@ -47,13 +47,15 @@ func Test_addRecord(t *testing.T) {
 				recordValue: []string{"192.168.0.1"},
 			},
 			expected: &models.Record{
-				ExpiresAt: now.Add(ttl),
-				A:         []string{"192.168.0.1"},
+				ExpiresAt:  now.Add(ttl),
+				TypeExpiry: map[dns.Type]time.Time{dns.TypeA: now.Add(ttl)},
+				A:          []string{"192.168.0.1"},
 			},
 			expectedDB: map[string]*models.Record{
 				"google.com": {
-					ExpiresAt: now.Add(ttl),
-					A:         []string{"192.168.0.1"},
+					ExpiresAt:  now.Add(ttl),
+					TypeExpiry: map[dns.Type]time.Time{dns.TypeA: now.Add(ttl)},
+					A:          []string{"192.168.0.1"},
 				},
 			},
 			expectedErr: false,
@@ -70,13 +72,15 @@ func Test_addRecord(t *testing.T) {
 				recordValue: []string{"::1"},
 			},
 			expected: &models.Record{
-				ExpiresAt: now.Add(ttl),
-				AAAA:      []string{"::1"},
+				ExpiresAt:  now.Add(ttl),
+				TypeExpiry: map[dns.Type]time.Time{dns.TypeAAAA: now.Add(ttl)},
+				AAAA:       []string{"::1"},
 			},
 			expectedDB: map[string]*models.Record{
 				"google.com": {
-					ExpiresAt: now.Add(ttl),
-					AAAA:      []string{"::1"},
+					ExpiresAt:  now.Add(ttl),
+					TypeExpiry: map[dns.Type]time.Time{dns.TypeAAAA: now.Add(ttl)},
+					AAAA:       []string{"::1"},
 				},
 			},
 			expectedErr: false,
@@ -93,13 +97,15 @@ func Test_addRecord(t *testing.T) {
 				recordValue: []string{"mx.google.com"},
 			},
 			expected: &models.Record{
-				ExpiresAt: now.Add(ttl),
-				MX:        []string{"mx.google.com"},
+				ExpiresAt:  now.Add(ttl),
+				TypeExpiry: map[dns.Type]time.Time{dns.TypeMX: now.Add(ttl)},
+				MX:         []string{"mx.google.com"},
 			},
 			expectedDB: map[string]*models.Record{
 				"google.com": {
-					ExpiresAt: now.Add(ttl),
-					MX:        []string{"mx.google.com"},
+					ExpiresAt:  now.Add(ttl),
+					TypeExpiry: map[dns.Type]time.Time{dns.TypeMX: now.Add(ttl)},
+					MX:         []string{"mx.google.com"},
 				},
 			},
 			expectedErr: false,
@@ -109,8 +115,9 @@ func Test_addRecord(t *testing.T) {
 			setup: testSetup{
 				database: map[string]*models.Record{
 					"google.com": {
-						ExpiresAt: now.Add(ttl),
-						A:         []string{"192.168.0.1"},
+						ExpiresAt:  now.Add(ttl),
+						TypeExpiry: map[dns.Type]time.Time{dns.TypeA: now.Add(ttl)},
+						A:          []string{"192.168.0.1"},
 					},
 				},
 				blockListDatabase: map[string]interface{}{},
@@ -121,15 +128,17 @@ func Test_addRecord(t *testing.T) {
 				recordValue: []string{"::1"},
 			},
 			expected: &models.Record{
-				ExpiresAt: now.Add(ttl),
-				A:         []string{"192.168.0.1"},
-				AAAA:      []string{"::1"},
+				ExpiresAt:  now.Add(ttl),
+				TypeExpiry: map[dns.Type]time.Time{dns.TypeA: now.Add(ttl), dns.TypeAAAA: now.Add(ttl)},
+				A:          []string{"192.168.0.1"},
+				AAAA:       []string{"::1"},
 			},
 			expectedDB: map[string]*models.Record{
 				"google.com": {
-					ExpiresAt: now.Add(ttl),
-					A:         []string{"192.168.0.1"},
-					AAAA:      []string{"::1"},
+					ExpiresAt:  now.Add(ttl),
+					TypeExpiry: map[dns.Type]time.Time{dns.TypeA: now.Add(ttl), dns.TypeAAAA: now.Add(ttl)},
+					A:          []string{"192.168.0.1"},
+					AAAA:       []string{"::1"},
 				},
 			},
 			expectedErr: false,

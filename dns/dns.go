@@ -77,19 +77,21 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 			continue
 		}
 
-		// Blocked answers get TTL 0 so clients don't cache the
-		// placeholder IPs after the domain is whitelisted.
 		blocked := d.db.IsBlocked(strings.TrimSuffix(q.Name, "."))
-		ttl := uint32(3600)
-		if blocked {
-			ttl = 0
-		}
 
 		records, err := d.getRecords(ctx, q.Name, queryType)
 		if err != nil {
 			log.Printf("error fetching records for %s: %v", q.Name, err)
 			m.SetRcode(m, dns.RcodeServerFailure)
 			continue
+		}
+
+		// Serve the remaining TTL of the cached record. Blocked answers
+		// get TTL 0 so clients don't cache the placeholder IPs after
+		// the domain is whitelisted.
+		ttl := uint32(0)
+		if !blocked {
+			ttl = records.TTLFor(queryType, time.Now())
 		}
 
 		switch q.Qtype {

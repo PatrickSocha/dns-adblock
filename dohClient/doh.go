@@ -4,10 +4,14 @@ import (
 	"context"
 	"dns-adblock/models"
 	"log"
+	"time"
 
 	"github.com/likexian/doh-go"
 	dohDns "github.com/likexian/doh-go/dns"
 )
+
+// retryDelay is how long to wait before retrying a failed lookup.
+const retryDelay = 250 * time.Millisecond
 
 type DohClient struct {
 	Doh *doh.DoH
@@ -24,7 +28,12 @@ func Start(provider ...int) *DohClient {
 func (d *DohClient) QueryAuthority(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, int, error) {
 	dohResp, err := d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
 	if err != nil {
-		// retry failed lookup
+		// retry failed lookup after a short delay
+		select {
+		case <-time.After(retryDelay):
+		case <-ctx.Done():
+			return []string{}, 0, ctx.Err()
+		}
 		dohResp, err = d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
 		if err != nil {
 			return []string{}, 0, err
