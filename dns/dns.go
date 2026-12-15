@@ -79,10 +79,17 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 
 		blocked := d.db.IsBlocked(strings.TrimSuffix(q.Name, "."))
 
-		records, err := d.getRecords(ctx, q.Name, queryType)
+		records, rcode, err := d.getRecords(ctx, q.Name, queryType)
 		if err != nil {
 			log.Printf("error fetching records for %s: %v", q.Name, err)
 			m.SetRcode(m, dns.RcodeServerFailure)
+			continue
+		}
+
+		// Relay the upstream Rcode (e.g. NXDOMAIN) instead of answering SERVFAIL
+		if rcode != 0 {
+			// Relay the upstream Rcode (e.g. NXDOMAIN) instead of serving SERVFAIL
+			m.SetRcode(m, rcode)
 			continue
 		}
 
@@ -209,16 +216,22 @@ func (d *DnsServer) ParseQuery(ctx context.Context, m *dns.Msg) {
 	}
 }
 
-func (d *DnsServer) getRecords(ctx context.Context, address string, queryType dohDns.Type) (*models.Record, error) {
+func (d *DnsServer) getRecords(ctx context.Context, address string, queryType dohDns.Type) (*models.Record, int, error) {
 	// remove the "." from the end of the passed in address (google.com.)
 	address = address[:len(address)-1]
 
 	record, err := d.db.GetRecord(address, queryType)
 	if errors.Is(err, database.ErrNotFound) {
-		resp, respTTL, queryErr := d.dohClient.QueryAuthority(ctx, address, queryType)
+		resp, respTTL, rcode, queryErr := d.dohClient.QueryAuthority(ctx, address, queryType)
 		// If query fails, return error without caching
 		if queryErr != nil {
-			return record, fmt.Errorf("error querying authority: %w", queryErr)
+			return nil, rcode, fmt.Errorf("error querying authority: %w", queryErr)
+		}
+
+		// Non-zero upstream Rcode (e.g. NXDOMAIN) is a valid answer;
+		// relay it instead of inventing SERVFAIL. Nothing to cache.
+		if rcode != 0 {
+			return nil, rcode, nil
 		}
 
 		// Even if resp is empty, this is a valid DNS response (NOERROR with no answers)
@@ -226,11 +239,11 @@ func (d *DnsServer) getRecords(ctx context.Context, address string, queryType do
 		now := time.Now().UTC()
 		record, addErr := d.db.AddRecord(now, address, queryType, resp, respTTL)
 		if addErr != nil {
-			return record, fmt.Errorf("error adding record: %w", addErr)
+			return record, rcode, fmt.Errorf("error adding record: %w", addErr)
 		}
 
-		return record, nil
+		return record, rcode, nil
 	}
 
-	return record, nil
+	return record, 0, err
 }

@@ -13,6 +13,10 @@ import (
 // retryDelay is how long to wait before retrying a failed lookup.
 const retryDelay = 250 * time.Millisecond
 
+// attemptTimeout bounds a single upstream lookup, so both attempts fit
+// inside the request ctx budget instead of the first eating it all.
+const attemptTimeout = 2 * time.Second
+
 type DohClient struct {
 	Doh *doh.DoH
 }
@@ -23,24 +27,22 @@ func Start(provider ...int) *DohClient {
 	}
 }
 
-// QueryAuthority makes DNS over HTTPS request. It returns the answers
-// plus the minimum TTL across them, in seconds.
-func (d *DohClient) QueryAuthority(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, int, error) {
+// queryOnce performs one upstream lookup bounded by attemptTimeout.
+// A non-zero upstream Rcode (e.g. NXDOMAIN) is a valid response, not an
+// error, so it is returned as (answers, ttl, rcode, nil).
+func (d *DohClient) queryOnce(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, int, int, error) {
+	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
+	defer cancel()
+
 	dohResp, err := d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
 	if err != nil {
-		// retry failed lookup after a short delay
-		select {
-		case <-time.After(retryDelay):
-		case <-ctx.Done():
-			return []string{}, 0, ctx.Err()
-		}
-		dohResp, err = d.Doh.Query(ctx, dohDns.Domain(address), questionQueryType)
-		if err != nil {
-			return []string{}, 0, err
-		}
+		return nil, 0, 0, err
 	}
 	if dohResp == nil {
-		return []string{}, 0, nil
+		return []string{}, 0, 0, nil
+	}
+	if dohResp.Status != 0 {
+		return []string{}, 0, dohResp.Status, nil
 	}
 
 	queryResp := []string{}
@@ -64,7 +66,28 @@ func (d *DohClient) QueryAuthority(ctx context.Context, address string, question
 	}
 
 	if len(queryResp) == 0 || minTTL == -1 {
-		return queryResp, 0, nil
+		return queryResp, 0, 0, nil
 	}
-	return queryResp, minTTL, nil
+	return queryResp, minTTL, 0, nil
+}
+
+// QueryAuthority makes DNS over HTTPS request. It returns the answers
+// plus the minimum TTL across them, in seconds, and the upstream Rcode
+// (0 on success; non-zero means NXDOMAIN or another valid no-answer
+// Rcode the caller should relay to the client).
+func (d *DohClient) QueryAuthority(ctx context.Context, address string, questionQueryType dohDns.Type) ([]string, int, int, error) {
+	resp, ttl, rcode, err := d.queryOnce(ctx, address, questionQueryType)
+	if err != nil {
+		// retry failed lookup after a short delay
+		select {
+		case <-time.After(retryDelay):
+		case <-ctx.Done():
+			return []string{}, 0, 0, ctx.Err()
+		}
+		resp, ttl, rcode, err = d.queryOnce(ctx, address, questionQueryType)
+		if err != nil {
+			return []string{}, 0, 0, err
+		}
+	}
+	return resp, ttl, rcode, nil
 }

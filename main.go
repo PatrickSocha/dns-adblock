@@ -21,7 +21,7 @@ const (
 )
 
 func main() {
-	doh := dohClient.Start(dohGo.Quad9Provider, dohGo.CloudflareProvider)
+	doh := dohClient.Start(dohGo.CloudflareProvider)
 	defer doh.Doh.Close()
 
 	db := database.Start(cacheTTL)
